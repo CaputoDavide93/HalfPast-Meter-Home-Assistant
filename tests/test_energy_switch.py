@@ -181,3 +181,53 @@ async def test_options_switch_needs_confirming_then_can_be_restored(
     assert restored["grid"]["stat_energy_from"] == "octopus_energy:electricity_import"
     assert restored["gas"]["stat_energy_from"] == "octopus_energy:gas_import"
     assert not await energy_dashboard.async_has_backup(hass)
+
+
+async def test_switching_twice_keeps_the_original_backup(
+    bright_env, hass: HomeAssistant
+) -> None:
+    """A second switch must not overwrite the backup with our own sources."""
+    manager = await _dashboard(hass, [OCTOPUS_GRID, OCTOPUS_GAS, SOLAR])
+    _, _, entry = await _walk_setup(hass, FakeGlowmarktClient(), switch=False)
+    coordinator = entry.runtime_data
+    streams = [
+        energy_dashboard.Stream(
+            classifier=r.classifier, statistic_id=r.statistic_id, has_data=True
+        )
+        for r in coordinator.resources
+    ]
+
+    assert await energy_dashboard.async_switch(hass, streams)
+    switched = [dict(s) for s in manager.data["energy_sources"]]
+    # Second switch: nothing to change, reported as such, backup untouched.
+    assert await energy_dashboard.async_switch(hass, streams) == []
+    assert manager.data["energy_sources"] == switched
+
+    assert await energy_dashboard.async_restore(hass)
+    restored = _by_type(manager)
+    assert restored["grid"]["stat_energy_from"] == "octopus_energy:electricity_import"
+    assert restored["gas"]["stat_energy_from"] == "octopus_energy:gas_import"
+
+
+async def test_a_changing_second_switch_still_keeps_the_original_backup(
+    bright_env, hass: HomeAssistant
+) -> None:
+    """Gas gains data after the first switch: the new switch changes the
+    dashboard but the stored backup is still the pre-HalfPast one."""
+    manager = await _dashboard(hass, [OCTOPUS_GRID, OCTOPUS_GAS, SOLAR])
+    client = FakeGlowmarktClient()
+    client.refused = {RES_GAS, RES_GAS_COST}
+    _, _, entry = await _walk_setup(hass, client, switch=True)
+    assert _by_type(manager)["gas"]["stat_energy_from"].startswith("octopus_energy:")
+
+    streams = [
+        energy_dashboard.Stream(
+            classifier=r.classifier, statistic_id=r.statistic_id, has_data=True
+        )
+        for r in entry.runtime_data.resources
+    ]
+    assert await energy_dashboard.async_switch(hass, streams)
+    assert await energy_dashboard.async_restore(hass)
+    restored = _by_type(manager)
+    assert restored["grid"]["stat_energy_from"] == "octopus_energy:electricity_import"
+    assert restored["gas"]["stat_energy_from"] == "octopus_energy:gas_import"
