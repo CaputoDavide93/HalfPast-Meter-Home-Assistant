@@ -25,6 +25,17 @@ All notable changes to this project are documented here. The format follows
 - A canary job runs the test suite on the newest Home Assistant release
   (`.github/ha-latest/requirements.txt`, bumped weekly by dependabot).
 
+### Fixed
+
+- **Energy dashboard switch.** Switching again no longer overwrites the stored
+  backup with HalfPast Meter's own sources, so Restore always returns the
+  dashboard from before the first switch; a switch that changes nothing is
+  skipped.
+- **Failed imports.** When every stream's readings fail, the import is no
+  longer published as a success, and a stream counts as having data (for the
+  Energy dashboard switch and the data-until sensor) only once its statistics
+  are stored, not as soon as its last-time was read.
+
 ## [0.4.2] - 2026-10-08
 
 ### Fixed

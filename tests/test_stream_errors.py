@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from unittest.mock import patch
 
+import pytest
 from homeassistant import config_entries
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
@@ -116,3 +117,29 @@ async def test_every_stream_failing_is_an_update_failure(
     entry = await _set_up(hass, client)
 
     assert entry.state is ConfigEntryState.SETUP_RETRY
+
+
+class _ReadingsDown(FakeGlowmarktClient):
+    """The last-time calls answer, every readings call fails."""
+
+    async def async_get_readings(self, *args, **kwargs):
+        raise GlowmarktConnectionError("readings answered 500")
+
+
+async def test_a_backfill_where_every_stream_fails_is_not_published(
+    bright_env, hass: HomeAssistant
+) -> None:
+    """No stream imported: no success is published, and nothing counts as ready."""
+    entry = await _set_up(hass, _ReadingsDown())
+    coordinator = entry.runtime_data
+    assert entry.state is ConfigEntryState.LOADED
+
+    with patch.object(coordinator, "async_set_updated_data") as publish:
+        await coordinator._async_backfill_guarded()
+    publish.assert_not_called()
+
+    with pytest.raises(GlowmarktConnectionError):
+        await coordinator.async_backfill()
+    # Readiness follows committed statistics, not the edge read from last-time.
+    assert not any(coordinator.data.data_until.values())
+    assert not await _rows(hass, f"{DOMAIN}:electricity_consumption")

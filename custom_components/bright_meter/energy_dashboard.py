@@ -193,17 +193,16 @@ def plan_text(streams: list[Stream]) -> str:
 async def async_switch(hass: HomeAssistant, streams: list[Stream]) -> list[str]:
     """Put our sources in place of grid and gas; returns the fuels switched.
 
-    The dashboard as it was is stored first. Each replaced source keeps its
-    position in the list; a fuel without data is left untouched.
+    The dashboard as it was is stored first, and that first copy is kept until
+    it is restored; a switch that changes nothing is skipped. Each replaced
+    source keeps its position in the list; a fuel without data is left
+    untouched.
     """
     new = _new_sources(streams)
     if not new:
         return []
     manager = await _async_manager(hass)
     current = [dict(s) for s in (manager.data or {}).get("energy_sources", [])]
-
-    store: Store[dict[str, Any]] = Store(hass, BACKUP_VERSION, BACKUP_KEY)
-    await store.async_save({"energy_sources": current})
 
     result: list[dict[str, Any]] = []
     placed: set[str] = set()
@@ -219,7 +218,19 @@ async def async_switch(hass: HomeAssistant, streams: list[Stream]) -> list[str]:
         if kind not in placed:
             result.append(source)
 
-    await manager.async_update({"energy_sources": _validated(result)})
+    validated = _validated(result)
+    if validated == current:
+        # Already switched: nothing to change, and the stored backup (the
+        # dashboard from before the first switch) must stay as it is.
+        return []
+
+    # Keep the original backup until it is restored: a second switch would
+    # otherwise store our own sources and make Restore a no-op.
+    store: Store[dict[str, Any]] = Store(hass, BACKUP_VERSION, BACKUP_KEY)
+    if not await store.async_load():
+        await store.async_save({"energy_sources": current})
+
+    await manager.async_update({"energy_sources": validated})
     return [_FUEL_LABEL[k] for k in ("grid", "gas") if k in new]
 
 

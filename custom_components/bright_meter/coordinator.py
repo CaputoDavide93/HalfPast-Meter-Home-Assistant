@@ -517,6 +517,7 @@ class GlowmarktCoordinator(DataUpdateCoordinator[BrightData]):
             if self._depth_applied is None:
                 self._depth_applied = await self._store.async_load() or {}
 
+            failures: list[GlowmarktConnectionError] = []
             for resource in self.resources:
                 try:
                     await self._async_backfill_resource(resource)
@@ -524,8 +525,13 @@ class GlowmarktCoordinator(DataUpdateCoordinator[BrightData]):
                     # This stream's import stops here, writing nothing; the
                     # others go ahead, and the next pass tries it again.
                     self._note_stream_trouble(resource, err)
+                    failures.append(err)
 
             await self._store.async_save(self._depth_applied)
+            if failures and len(failures) == len(self.resources):
+                # Not one stream imported: that is a failed import, and must
+                # not be published as a success.
+                raise failures[0]
 
     @staticmethod
     def _merge_readings(
@@ -642,7 +648,6 @@ class GlowmarktCoordinator(DataUpdateCoordinator[BrightData]):
             )
             + timedelta(hours=1),
         )
-        self._data_until[resource.resource_id] = data_until
 
         requested_days = self._backfill_days
         applied_days = self._depth_applied.get(statistic_id, 0)
@@ -766,6 +771,11 @@ class GlowmarktCoordinator(DataUpdateCoordinator[BrightData]):
             get_instance(self.hass).async_clear_statistics([statistic_id])
         if rows:
             async_add_external_statistics(self.hass, metadata, rows)
+        if rows or stored:
+            # The stream counts as having data only once statistics are
+            # committed for it, not when its edge was first read: a failed
+            # first readings request must not mark it ready.
+            self._data_until[resource.resource_id] = data_until
 
         # Recorded even when nothing came back, so a window reaching further
         # back than the meter's own history does not rebuild on every poll.
