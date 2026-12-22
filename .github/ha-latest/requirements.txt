@@ -4,3 +4,6 @@
 # same Home Assistant and differ only in Python; the canary tests something
 # new only when the main pin is held back. 0.13.375 is homeassistant==2026.10.4.
 pytest-homeassistant-custom-component==0.13.375
+# Held at the version Home Assistant 2026.10.4 names in its package_constraints.txt:
+# newer releases removed habluetooth.util.recover_adapter, which the test plugin patches.
+habluetooth==7.1.2

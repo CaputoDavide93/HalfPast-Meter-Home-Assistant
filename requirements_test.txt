@@ -4,3 +4,6 @@
 pytest-homeassistant-custom-component==0.13.375
 # Pinned like the rest, so a new ruff release cannot turn a green branch red.
 ruff==0.17.7
+# Held at the version Home Assistant 2026.10.4 names in its package_constraints.txt:
+# newer releases removed habluetooth.util.recover_adapter, which the test plugin patches.
+habluetooth==7.1.2
