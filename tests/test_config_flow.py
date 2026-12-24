@@ -190,3 +190,12 @@ async def test_reauth_on_a_loaded_entry_uses_no_update_listener(
 
     assert result["reason"] == "reauth_successful"
     assert "update listener" not in caplog.text
+
+
+async def test_password_is_masked(bright_env, hass: HomeAssistant) -> None:
+    """The sign-in form asks for the password in a password field."""
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    field = result["data_schema"].schema[CONF_PASSWORD]
+    assert field.config["type"] == "password"
