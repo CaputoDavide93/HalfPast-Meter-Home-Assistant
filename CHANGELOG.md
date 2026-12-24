@@ -5,6 +5,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-24
+
+### Changed
+
+- `hacs.json` declares the country (`GB`): the Bright app covers UK smart meters only.
+
+### Fixed
+
+- The password fields of the sign-in and re-authentication forms are masked.
+
 ## [0.5.0] - 2026-12-18
 
 ### Added
